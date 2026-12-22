@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, doublePrecision, pgEnum, pgTable, text, uuid, integer, timestamp, primaryKey } from "drizzle-orm/pg-core";
+import { bigint, check, doublePrecision, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export const storeStatus = pgEnum("store_status", ["online", "offline"]);
 
@@ -117,4 +117,59 @@ export const messages = pgTable("messages", {
   body: text("body").notNull(),
   status: messageStatus("status").notNull().default("new"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const problemType = pgEnum("problem_type", ["store_offline", "out_of_stock", "customer_complaint"]);
+export const problemStatus = pgEnum("problem_status", ["open", "resolved"]);
+
+export const problems = pgTable("problems", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  type: problemType("type").notNull(),
+  storeId: uuid("store_id").references(() => stores.id),
+  orderId: uuid("order_id").references(() => orders.id),
+  messageId: uuid("message_id").references(() => messages.id),
+  status: problemStatus("status").notNull().default("open"),
+  details: jsonb("details").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const proposalKind = pgEnum("proposal_kind", ["move_orders", "refund", "reply"]);
+export const proposalStatus = pgEnum("proposal_status", ["proposed", "approved", "applied", "failed", "rejected", "withdrawn"]);
+
+export const proposals = pgTable("proposals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  problemId: uuid("problem_id").notNull().references(() => problems.id),
+  kind: proposalKind("kind").notNull(),
+  payload: jsonb("payload").notNull(),
+  reasoning: text("reasoning").notNull(),
+  basedOn: jsonb("based_on").notNull(),
+  status: proposalStatus("status").notNull().default("proposed"),
+  decidedBy: text("decided_by"),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const outboxKind = pgEnum("outbox_kind", ["send_customer_reply", "notify_store"]);
+export const outboxStatus = pgEnum("outbox_status", ["pending", "sent", "failed"]);
+
+export const outbox = pgTable("outbox", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  proposalId: uuid("proposal_id").notNull().references(() => proposals.id),
+  kind: outboxKind("kind").notNull(),
+  payload: jsonb("payload").notNull(),
+  idempotencyKey: text("idempotency_key").notNull().unique(),
+  status: outboxStatus("status").notNull().default("pending"),
+  attempts: integer("attempts").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  sentAt: timestamp("sent_at", { withTimezone: true }),
+});
+
+export const auditLog = pgTable("audit_log", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  actor: text("actor").notNull(),
+  event: text("event").notNull(),
+  entityType: text("entity_type").notNull(),
+  entityId: text("entity_id").notNull(),
+  data: jsonb("data").notNull(),
 });

@@ -15,6 +15,13 @@
       "when": 1797968971341,
       "tag": "0001_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797971162334,
+      "tag": "0002_proposals",
+      "breakpoints": true
     }
   ]
 }
