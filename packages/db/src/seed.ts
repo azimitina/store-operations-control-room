@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { cities } from "./cities.js";
-import { stores } from "./schema.js";
+import { productList } from "./product-list.js";
+import { products, stores } from "./schema.js";
 
 process.loadEnvFile("../../.env");
 
@@ -27,10 +28,15 @@ const storeRows = Array.from({ length: STORE_COUNT }, (_, i) => {
 
 await db.transaction(async (tx) => {
   await tx.delete(stores);
+  await tx.delete(products);
+
   await tx.insert(stores).values(storeRows);
+  await tx.insert(products).values(productList);
 });
 
-const existing = await db.$count(stores);
-console.log(`I have ${existing} stores and want ${STORE_COUNT}.`);
+const storeCount = await db.$count(stores);
+const productCount = await db.$count(products);
+console.log(`I have ${storeCount} stores and want ${STORE_COUNT}.`);
+console.log(`I have ${productCount} products.`);
 
 await db.$client.end();
