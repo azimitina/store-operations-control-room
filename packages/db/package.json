@@ -11,7 +11,8 @@
     "db:migrate": "drizzle-kit migrate",
     "typecheck": "tsc --noEmit",
     "db:seed": "tsx src/seed.ts",
-    "db:simulate": "tsx src/simulate.ts"
+    "db:simulate": "tsx src/simulate.ts",
+    "db:propose": "tsx src/propose.ts"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",
@@ -19,6 +20,7 @@
     "tsx": "^4.23.16"
   },
   "dependencies": {
+    "@storeops/shared": "*",
     "drizzle-orm": "^0.45.4",
     "pg": "^8.23.1"
   }
