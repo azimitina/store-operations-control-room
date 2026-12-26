@@ -1,7 +1,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { cities } from "./cities.js";
 import { productList } from "./product-list.js";
-import { products, stores } from "./schema.js";
+import { products, stock, stores } from "./schema.js";
 
 process.loadEnvFile("../../.env");
 
@@ -27,16 +27,30 @@ const storeRows = Array.from({ length: STORE_COUNT }, (_, i) => {
 });
 
 await db.transaction(async (tx) => {
+  // Delete stock first: it points at stores and products
+  await tx.delete(stock);
   await tx.delete(stores);
   await tx.delete(products);
 
-  await tx.insert(stores).values(storeRows);
-  await tx.insert(products).values(productList);
+  const newStores = await tx.insert(stores).values(storeRows).returning();
+  const newProducts = await tx.insert(products).values(productList).returning();
+
+  // One row for every store and product pair
+  const stockRows = newStores.flatMap((store, s) =>
+    newProducts.map((product, p) => ({
+      storeId: store.id,
+      productId: product.id,
+      onHand: 5 + ((s * 7 + p * 3) % 16),
+    })),
+  );
+  await tx.insert(stock).values(stockRows);
 });
 
 const storeCount = await db.$count(stores);
 const productCount = await db.$count(products);
+const stockCount = await db.$count(stock);
 console.log(`I have ${storeCount} stores and want ${STORE_COUNT}.`);
 console.log(`I have ${productCount} products.`);
+console.log(`I have ${stockCount} stock rows.`);
 
 await db.$client.end();
