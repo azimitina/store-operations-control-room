@@ -1,7 +1,8 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { cities } from "./cities.js";
+import { firstNames, lastNames } from "./customer-names.js";
 import { productList } from "./product-list.js";
-import { products, stock, stores } from "./schema.js";
+import { customers, products, stock, stores } from "./schema.js";
 
 process.loadEnvFile("../../.env");
 
@@ -11,6 +12,8 @@ if (!url) throw new Error("DATABASE_URL is missing from .env");
 const STORE_COUNT = Number(process.env.STORE_COUNT ?? 20);
 
 const db = drizzle(url);
+
+// ---- 1. Prepare: no database needed ----
 
 const storeRows = Array.from({ length: STORE_COUNT }, (_, i) => {
   const place = cities[i % cities.length];
@@ -26,16 +29,27 @@ const storeRows = Array.from({ length: STORE_COUNT }, (_, i) => {
   };
 });
 
+const customerRows = firstNames.flatMap((first) =>
+  lastNames.map((last) => ({
+    name: `${first} ${last}`,
+    email: `${first}.${last}@example.com`.toLowerCase(),
+  })),
+);
+
+// ---- 2. Save: everything here happens together, or not at all ----
+
 await db.transaction(async (tx) => {
   // Delete stock first: it points at stores and products
   await tx.delete(stock);
   await tx.delete(stores);
   await tx.delete(products);
+  await tx.delete(customers);
 
   const newStores = await tx.insert(stores).values(storeRows).returning();
   const newProducts = await tx.insert(products).values(productList).returning();
+  await tx.insert(customers).values(customerRows);
 
-  // One row for every store and product pair
+  // One row for every store and product pair. Needs the new ids, so it stays in here
   const stockRows = newStores.flatMap((store, s) =>
     newProducts.map((product, p) => ({
       storeId: store.id,
@@ -46,11 +60,15 @@ await db.transaction(async (tx) => {
   await tx.insert(stock).values(stockRows);
 });
 
+// ---- 3. Check: count what we have ----
+
 const storeCount = await db.$count(stores);
 const productCount = await db.$count(products);
 const stockCount = await db.$count(stock);
+const customerCount = await db.$count(customers);
 console.log(`I have ${storeCount} stores and want ${STORE_COUNT}.`);
 console.log(`I have ${productCount} products.`);
 console.log(`I have ${stockCount} stock rows.`);
+console.log(`I have ${customerCount} customers.`);
 
 await db.$client.end();
