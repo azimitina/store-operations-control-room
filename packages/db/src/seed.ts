@@ -4,7 +4,19 @@ import { cities } from "./cities.js";
 import { firstNames, lastNames } from "./customer-names.js";
 import { db } from "./local-db.js";
 import { productList } from "./product-list.js";
-import { customers, orderItems, orders, products, stock, stores } from "./schema.js";
+import {
+  customers,
+  messages,
+  orderItems,
+  orders,
+  outbox,
+  problems,
+  products,
+  proposals,
+  refunds,
+  stock,
+  stores,
+} from "./schema.js";
 
 const STORE_COUNT = Number(process.env.STORE_COUNT ?? 20);
 
@@ -46,6 +58,11 @@ const DAY = 24 * 60 * 60 * 1000; // one day in milliseconds
 
 await db.transaction(async (tx) => {
   // Delete the rows that point at others first, then the rows they point at
+  await tx.delete(outbox);
+  await tx.delete(proposals);
+  await tx.delete(problems);
+  await tx.delete(messages);
+  await tx.delete(refunds);
   await tx.delete(orderItems);
   await tx.delete(orders);
   await tx.delete(stock);
