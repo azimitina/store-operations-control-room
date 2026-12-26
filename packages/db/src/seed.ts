@@ -1,25 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/node-postgres";
 import { cities } from "./cities.js";
 import { firstNames, lastNames } from "./customer-names.js";
+import { db } from "./local-db.js";
 import { productList } from "./product-list.js";
-import { randomUUID } from "node:crypto";
 import { customers, orderItems, orders, products, stock, stores } from "./schema.js";
 
-process.loadEnvFile("../../.env");
-
-const url = process.env.DATABASE_URL;
-if (!url) throw new Error("DATABASE_URL is missing from .env");
-
-// This script deletes everything, so it must never run on a real database
-const host = new URL(url).hostname;
-if (host !== "localhost" && host !== "127.0.0.1") {
-  throw new Error(`Refusing to seed "${host}": this script only runs on a local database`);
-}
-
 const STORE_COUNT = Number(process.env.STORE_COUNT ?? 20);
-
-const db = drizzle(url);
 
 // ---- 1. Prepare: no database needed ----
 
@@ -108,18 +95,18 @@ await db.transaction(async (tx) => {
   await tx.insert(orders).values(plans.map((plan) => plan.order));
   await tx.insert(orderItems).values(plans.flatMap((plan) => plan.items));
 
-    // Hold the stock for every order that hasn't been picked up yet
-    for (const { order, items } of plans) {
-      const isWaiting = order.status === "placed" || order.status === "ready";
-      if (!isWaiting) continue;
-  
-      for (const item of items) {
-        await tx
-          .update(stock)
-          .set({ reserved: sql`${stock.reserved} + ${item.quantity}` })
-          .where(and(eq(stock.storeId, order.storeId), eq(stock.productId, item.productId)));
-      }
+  // Hold the stock for every order that hasn't been picked up yet
+  for (const { order, items } of plans) {
+    const isWaiting = order.status === "placed" || order.status === "ready";
+    if (!isWaiting) continue;
+
+    for (const item of items) {
+      await tx
+        .update(stock)
+        .set({ reserved: sql`${stock.reserved} + ${item.quantity}` })
+        .where(and(eq(stock.storeId, order.storeId), eq(stock.productId, item.productId)));
     }
+  }
 });
 
 // ---- 3. Check: count what we have ----
