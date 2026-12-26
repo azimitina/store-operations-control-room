@@ -1,0 +1,50 @@
+name: CI
+
+on: push
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    # Settings for a throwaway database. This password protects nothing real
+    env:
+      POSTGRES_USER: storeops
+      POSTGRES_PASSWORD: ci-only
+      POSTGRES_DB: store_ops
+      DATABASE_URL: postgres://storeops:ci-only@localhost:5432/store_ops
+
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      - name: Install Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Check types
+        run: npm run typecheck --workspaces --if-present
+
+      # .env is not in the repo, so start from the example. The env values above win over it
+      - name: Create .env
+        run: cp .env.example .env
+
+      - name: Start Postgres
+        run: docker compose up -d --wait
+
+      - name: Build the tables
+        run: npm run db:migrate -w @storeops/db
+
+      - name: Seed the data
+        run: npm run db:seed -w @storeops/db
+
+      - name: Run the simulator
+        run: npm run db:simulate -w @storeops/db
