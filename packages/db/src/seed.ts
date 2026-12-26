@@ -11,6 +11,12 @@ process.loadEnvFile("../../.env");
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is missing from .env");
 
+// This script deletes everything, so it must never run on a real database
+const host = new URL(url).hostname;
+if (host !== "localhost" && host !== "127.0.0.1") {
+  throw new Error(`Refusing to seed "${host}": this script only runs on a local database`);
+}
+
 const STORE_COUNT = Number(process.env.STORE_COUNT ?? 20);
 
 const db = drizzle(url);
