@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "Checking types before the push..."
+npm run -s typecheck --workspaces --if-present
