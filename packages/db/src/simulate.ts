@@ -1,6 +1,6 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { db } from "./local-db.js";
-import { orders, problems, stores } from "./schema.js";
+import { orders, problems, products, stock, stores } from "./schema.js";
 
 // ---- Problem 1: a store goes offline while customers have orders waiting there ----
 
@@ -40,9 +40,63 @@ async function takeStoreOffline() {
   });
 }
 
+// ---- Problem 2: walk-in customers buy every unit that isn't reserved ----
+
+async function sellOutProduct() {
+  return db.transaction(async (tx) => {
+    // Choose one product at one online store that still has units to sell, and lock that stock row
+    const [item] = await tx
+      .select({
+        storeId: stock.storeId,
+        productId: stock.productId,
+        onHand: stock.onHand,
+        reserved: stock.reserved,
+        storeCode: stores.code,
+        storeName: stores.name,
+        sku: products.sku,
+        productName: products.name,
+      })
+      .from(stock)
+      .innerJoin(stores, eq(stock.storeId, stores.id))
+      .innerJoin(products, eq(stock.productId, products.id))
+      .where(and(eq(stores.status, "online"), gt(stock.onHand, stock.reserved)))
+      .orderBy(sql`random()`)
+      .limit(1)
+      .for("update", { of: stock });
+    if (!item) throw new Error("No online store has anything left to sell. Run the seed to start again");
+
+    const unitsSold = item.onHand - item.reserved;
+
+    // 1. Change the world: only the reserved units are left, and the version goes up
+    await tx
+      .update(stock)
+      .set({
+        onHand: item.reserved,
+        version: sql`${stock.version} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(stock.storeId, item.storeId), eq(stock.productId, item.productId)));
+
+    // 2. Record the problem
+    await tx.insert(problems).values({
+      type: "out_of_stock",
+      storeId: item.storeId,
+      details: {
+        storeCode: item.storeCode,
+        sku: item.sku,
+        unitsSold,
+        unitsReserved: item.reserved,
+      },
+    });
+
+    return `${item.productName} (${item.sku}) sold out at ${item.storeName}: ${unitsSold} sold, ${item.reserved} kept for orders.`;
+  });
+}
+
 // ---- Run it ----
 
 console.log(await takeStoreOffline());
+console.log(await sellOutProduct());
 
 const openCount = await db.$count(problems, eq(problems.status, "open"));
 console.log(`There are now ${openCount} open problems.`);
