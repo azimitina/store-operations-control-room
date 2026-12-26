@@ -5,14 +5,17 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "devDependencies": {
-    "tsx": "^4.23.16"
+    "tsx": "^4.23.16",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@storeops/db": "*",
     "drizzle-orm": "^0.45.4",
-    "fastify": "^5.12.10"
+    "fastify": "^5.12.10",
+    "zod": "^4.6.7"
   }
 }
