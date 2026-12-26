@@ -1,6 +1,6 @@
-import { and, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, notExists, sql } from "drizzle-orm";
 import { db } from "./local-db.js";
-import { orders, problems, products, stock, stores } from "./schema.js";
+import { customers, messages, orderItems, orders, problems, products, stock, stores } from "./schema.js";
 
 // ---- Problem 1: a store goes offline while customers have orders waiting there ----
 
@@ -93,10 +93,73 @@ async function sellOutProduct() {
   });
 }
 
-// ---- Run it ----
+// ---- Problem 3: a customer complains about an order they collected ----
+
+const complaints = [
+  (product: string) => `Hi, I picked up my order and the ${product} is broken. What can you do about it?`,
+  (product: string) => `The ${product} in my order has a big scratch on it. I'd like some money back.`,
+  (product: string) => `I got home and the ${product} was missing from my bag. Can you help me?`,
+];
+
+async function receiveComplaint() {
+  return db.transaction(async (tx) => {
+    // Choose one product from a collected order that has no messages yet
+    const [item] = await tx
+      .select({
+        orderId: orders.id,
+        orderCode: orders.code,
+        storeId: orders.storeId,
+        customerId: customers.id,
+        customerName: customers.name,
+        productName: products.name,
+      })
+      .from(orders)
+      .innerJoin(customers, eq(orders.customerId, customers.id))
+      .innerJoin(orderItems, eq(orderItems.orderId, orders.id))
+      .innerJoin(products, eq(orderItems.productId, products.id))
+      .where(
+        and(
+          eq(orders.status, "collected"),
+          notExists(tx.select().from(messages).where(eq(messages.orderId, orders.id))),
+        ),
+      )
+      .orderBy(sql`random()`)
+      .limit(1);
+    if (!item) throw new Error("Every collected order already has a complaint. Run the seed to start again");
+
+    const writeComplaint = complaints[Math.floor(Math.random() * complaints.length)];
+    if (!writeComplaint) throw new Error("The complaints list is empty");
+
+    // 1. Change the world: the message arrives
+    const [message] = await tx
+      .insert(messages)
+      .values({
+        customerId: item.customerId,
+        orderId: item.orderId,
+        direction: "inbound",
+        body: writeComplaint(item.productName.toLowerCase()),
+      })
+      .returning();
+    if (!message) throw new Error("The message was not saved");
+
+    // 2. Record the problem, pointing at the message
+    await tx.insert(problems).values({
+      type: "customer_complaint",
+      storeId: item.storeId,
+      orderId: item.orderId,
+      messageId: message.id,
+      details: { orderCode: item.orderCode },
+    });
+
+    return `${item.customerName} complained about order ${item.orderCode}: "${message.body}"`;
+  });
+}
+
+// ---- Run it: one press of "Peak hour" ----
 
 console.log(await takeStoreOffline());
 console.log(await sellOutProduct());
+console.log(await receiveComplaint());
 
 const openCount = await db.$count(problems, eq(problems.status, "open"));
 console.log(`There are now ${openCount} open problems.`);
