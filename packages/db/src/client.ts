@@ -6,3 +6,6 @@ export function createDb(url: string) {
 }
 
 export type Db = ReturnType<typeof createDb>;
+
+// What db.transaction hands to its callback. A function that takes a Tx can only run inside one
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];

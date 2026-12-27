@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@storeops/db": "*",
+    "@storeops/shared": "*",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",
     "zod": "^4.6.7"

@@ -2,9 +2,9 @@ import { type Db, problems, proposals, stores } from "@storeops/db";
 import { asc, desc, eq } from "drizzle-orm";
 import Fastify from "fastify";
 import { z } from "zod";
-import { rejectProposal } from "./decide.js";
+import { approveProposal, rejectProposal } from "./decide.js";
 
-const idParams = z.object({ id: z.uuid() });
+const decisionParams = z.object({ id: z.uuid(), action: z.enum(["approve", "reject"]) });
 
 // Builds the API but doesn't start it, so tests can use it without opening a port
 export function buildApp(db: Db, { logger = true } = {}) {
@@ -40,18 +40,26 @@ export function buildApp(db: Db, { logger = true } = {}) {
       .orderBy(asc(proposals.createdAt));
   });
 
-  app.post("/proposals/:id/reject", async (request, reply) => {
-    const params = idParams.safeParse(request.params);
-    if (!params.success) return reply.code(400).send({ error: "The proposal id is not valid" });
+  // Approve and reject answer in the same way, so they share one route
+  app.post("/proposals/:id/:action", async (request, reply) => {
+    const params = decisionParams.safeParse(request.params);
+    if (!params.success) return reply.code(400).send({ error: "The address is not valid" });
+    const { id, action } = params.data;
 
     // Real users and roles arrive in session 4
-    const decision = await rejectProposal(db, params.data.id, "user:demo");
+    const decide = action === "approve" ? approveProposal : rejectProposal;
+    const decision = await decide(db, id, "user:demo");
 
-    if (decision.result === "not_found") return reply.code(404).send({ error: "No such proposal" });
-    if (decision.result === "already_decided") {
-      return reply.code(409).send({ error: `This proposal is already ${decision.status}` });
+    switch (decision.result) {
+      case "done":
+        return { id, status: decision.status };
+      case "not_found":
+        return reply.code(404).send({ error: "No such proposal" });
+      case "already_decided":
+        return reply.code(409).send({ error: `This proposal is already ${decision.status}` });
+      case "refused":
+        return reply.code(409).send({ error: decision.reason, status: decision.status });
     }
-    return { id: params.data.id, status: decision.status };
   });
 
   return app;
