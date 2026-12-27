@@ -1,14 +1,17 @@
 import { auditLog, type Db, proposals, type Tx } from "@storeops/db";
 import { basedOn, proposalAction } from "@storeops/shared";
 import { and, eq } from "drizzle-orm";
+import type { User } from "./auth.js";
 import { moveOrders } from "./move-orders.js";
 import type { Outcome } from "./outcome.js";
 import { refundOrder } from "./refund.js";
 import { replyToCustomer } from "./reply.js";
+import { mayApprove, mayReject } from "./roles.js";
 
 export type Decision =
   | { result: "done"; status: string }
   | { result: "not_found" }
+  | { result: "forbidden" }
   | { result: "already_decided"; status: string }
   | { result: "refused"; status: "withdrawn" | "failed"; reason: string };
 
@@ -33,7 +36,10 @@ async function writeAudit(tx: Tx, actor: string, id: string, event: string, data
   await tx.insert(auditLog).values({ actor, event, entityType: "proposal", entityId: id, data });
 }
 
-export async function rejectProposal(db: Db, id: string, actor: string): Promise<Decision> {
+export async function rejectProposal(db: Db, id: string, user: User): Promise<Decision> {
+  if (!mayReject(user.role)) return { result: "forbidden" };
+  const actor = `user:${user.id}`;
+
   return db.transaction(async (tx) => {
     const proposal = await claim(tx, id, "rejected", actor);
     if (!proposal) return explainLostClaim(tx, id);
@@ -44,8 +50,15 @@ export async function rejectProposal(db: Db, id: string, actor: string): Promise
   });
 }
 
-export async function approveProposal(db: Db, id: string, actor: string): Promise<Decision> {
+export async function approveProposal(db: Db, id: string, user: User): Promise<Decision> {
+  const actor = `user:${user.id}`;
+
   return db.transaction(async (tx) => {
+    // 0. May this person approve this kind of proposal? The kind never changes, so no lock is needed
+    const [found] = await tx.select({ kind: proposals.kind }).from(proposals).where(eq(proposals.id, id));
+    if (!found) return { result: "not_found" };
+    if (!mayApprove(user.role, found.kind)) return { result: "forbidden" };
+
     // 1. Only one click wins
     const proposal = await claim(tx, id, "approved", actor);
     if (!proposal) return explainLostClaim(tx, id);

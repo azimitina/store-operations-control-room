@@ -4,9 +4,11 @@ import { eq } from "drizzle-orm";
 import { afterAll, expect, test } from "vitest";
 import { buildApp } from "../src/app.js";
 import { testUrl } from "./test-db.js";
+import { signIn } from "./test-user.js";
 
 const db = createDb(testUrl);
 const app = buildApp(db, { logger: false });
+const manager = await signIn(db, "manager");
 
 afterAll(async () => {
   await app.close();
@@ -24,7 +26,7 @@ async function newProposal() {
   return proposal.id;
 }
 
-const reject = (id: string) => app.inject({ method: "POST", url: `/proposals/${id}/reject` });
+const reject = (id: string) => app.inject({ method: "POST", url: `/proposals/${id}/reject`, headers: manager.headers });
 
 test("rejecting a proposal saves who decided and writes one audit row", async () => {
   const id = await newProposal();
@@ -33,7 +35,7 @@ test("rejecting a proposal saves who decided and writes one audit row", async ()
 
   expect(response.statusCode).toBe(200);
   const [saved] = await db.select().from(proposals).where(eq(proposals.id, id));
-  expect(saved).toMatchObject({ status: "rejected", decidedBy: "user:demo" });
+  expect(saved).toMatchObject({ status: "rejected", decidedBy: `user:${manager.id}` });
   expect(await db.$count(auditLog, eq(auditLog.entityId, id))).toBe(1);
 });
 

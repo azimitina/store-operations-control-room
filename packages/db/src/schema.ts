@@ -173,3 +173,14 @@ export const auditLog = pgTable("audit_log", {
   entityId: text("entity_id").notNull(),
   data: jsonb("data").notNull(),
 });
+
+export const userRole = pgEnum("user_role", ["viewer", "operator", "manager"]);
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  role: userRole("role").notNull(),
+  // Only a fingerprint of the token. The token itself is never saved
+  tokenHash: text("token_hash").notNull().unique(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});

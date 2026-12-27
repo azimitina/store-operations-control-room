@@ -4,16 +4,18 @@ import { afterAll, expect, test } from "vitest";
 import { buildApp } from "../src/app.js";
 import { newWorld } from "./fixtures.js";
 import { testUrl } from "./test-db.js";
+import { signIn } from "./test-user.js";
 
 const db = createDb(testUrl);
 const app = buildApp(db, { logger: false });
+const manager = await signIn(db, "manager");
 
 afterAll(async () => {
   await app.close();
   await db.$client.end();
 });
 
-const approve = (id: string) => app.inject({ method: "POST", url: `/proposals/${id}/approve` });
+const approve = (id: string) => app.inject({ method: "POST", url: `/proposals/${id}/approve`, headers: manager.headers });
 
 // An order of 20 euros that the customer already collected
 async function collectedOrder() {

@@ -4,9 +4,11 @@ import { afterAll, expect, test } from "vitest";
 import { buildApp } from "../src/app.js";
 import { newWorld } from "./fixtures.js";
 import { testUrl } from "./test-db.js";
+import { signIn } from "./test-user.js";
 
 const db = createDb(testUrl);
 const app = buildApp(db, { logger: false });
+const manager = await signIn(db, "manager");
 
 afterAll(async () => {
   await app.close();
@@ -14,7 +16,7 @@ afterAll(async () => {
 });
 
 const decide = (id: string, action: "approve" | "reject") =>
-  app.inject({ method: "POST", url: `/proposals/${id}/${action}` });
+  app.inject({ method: "POST", url: `/proposals/${id}/${action}`, headers: manager.headers });
 
 async function statusOf(id: string) {
   const [row] = await db.select().from(proposals).where(eq(proposals.id, id));

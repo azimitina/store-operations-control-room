@@ -12,7 +12,8 @@
     "typecheck": "tsc --noEmit",
     "db:seed": "tsx src/seed.ts",
     "db:simulate": "tsx src/simulate.ts",
-    "db:propose": "tsx src/propose.ts"
+    "db:propose": "tsx src/propose.ts",
+    "db:user": "tsx src/add-user.ts"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",
