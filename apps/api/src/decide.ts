@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { moveOrders } from "./move-orders.js";
 import type { Outcome } from "./outcome.js";
 import { refundOrder } from "./refund.js";
+import { replyToCustomer } from "./reply.js";
 
 export type Decision =
   | { result: "done"; status: string }
@@ -81,7 +82,6 @@ async function applyAction(tx: Tx, proposal: typeof proposals.$inferSelect): Pro
     case "refund":
       return refundOrder(tx, action.data.payload, seen.data);
     case "reply":
-      // Throwing undoes the whole transaction, so the proposal goes back to "proposed"
-      throw new Error("Approving a reply arrives in the next step");
+      return replyToCustomer(tx, action.data.payload, proposal.id);
   }
 }
