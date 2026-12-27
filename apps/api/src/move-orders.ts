@@ -1,14 +1,10 @@
 import { orderItems, orders, stock, stores, type Tx } from "@storeops/db";
 import type { BasedOn, ProposalAction } from "@storeops/shared";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { invalid, type Outcome, stale } from "./outcome.js";
 
 type MoveOrders = Extract<ProposalAction, { kind: "move_orders" }>["payload"];
 
-// ok: the change was made. stale: the world changed. invalid: the proposal itself is wrong
-export type Outcome = { result: "ok" } | { result: "stale" | "invalid"; reason: string };
-
-const stale = (reason: string): Outcome => ({ result: "stale", reason });
-const invalid = (reason: string): Outcome => ({ result: "invalid", reason });
 const stockKey = (storeId: string, productId: string) => `${storeId}/${productId}`;
 
 // Checks everything first and changes things only at the end, so a refusal never leaves half a move behind

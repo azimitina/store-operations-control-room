@@ -1,7 +1,9 @@
 import { auditLog, type Db, proposals, type Tx } from "@storeops/db";
 import { basedOn, proposalAction } from "@storeops/shared";
 import { and, eq } from "drizzle-orm";
-import { moveOrders, type Outcome } from "./move-orders.js";
+import { moveOrders } from "./move-orders.js";
+import type { Outcome } from "./outcome.js";
+import { refundOrder } from "./refund.js";
 
 export type Decision =
   | { result: "done"; status: string }
@@ -77,8 +79,9 @@ async function applyAction(tx: Tx, proposal: typeof proposals.$inferSelect): Pro
     case "move_orders":
       return moveOrders(tx, action.data.payload, seen.data);
     case "refund":
+      return refundOrder(tx, action.data.payload, seen.data);
     case "reply":
       // Throwing undoes the whole transaction, so the proposal goes back to "proposed"
-      throw new Error(`Approving a ${action.data.kind} arrives in session 3`);
+      throw new Error("Approving a reply arrives in the next step");
   }
 }
