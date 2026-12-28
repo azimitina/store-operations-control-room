@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "agent": "tsx src/run-once.ts",
+    "start": "tsx src/worker.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

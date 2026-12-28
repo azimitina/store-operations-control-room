@@ -1,8 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { createDb, problems, proposals, stores } from "@storeops/db";
+import { createDb, problems, proposals } from "@storeops/db";
 import { and, desc, eq, inArray, notExists } from "drizzle-orm";
-import { runAgent } from "./agent.js";
-import type { Run } from "./run.js";
+import { solveProblem } from "./solve-problem.js";
 
 process.loadEnvFile("../../.env");
 
@@ -14,9 +13,8 @@ const db = createDb(url, "storeops_agent");
 
 // The newest store that went offline and has no proposal waiting or applied
 const [offline] = await db
-  .select({ problemId: problems.id, storeId: stores.id, code: stores.code, name: stores.name })
+  .select({ problemId: problems.id })
   .from(problems)
-  .innerJoin(stores, eq(problems.storeId, stores.id))
   .where(
     and(
       eq(problems.type, "store_offline"),
@@ -35,14 +33,6 @@ const [offline] = await db
   .limit(1);
 if (!offline) throw new Error("No offline store needs a proposal. Run db:simulate first");
 
-const run: Run = { db, problemId: offline.problemId, offlineStoreId: offline.storeId, seen: new Map() };
-
-// Claude doesn't know what time it is, so tell it. Times from the database are in UTC too
-const problem = `It is now ${new Date().toISOString()} (UTC). The store ${offline.name} (${offline.code}) is offline. Propose where its waiting orders should go.`;
-console.log("Problem:", problem, "\n");
-
-const conclusion = await runAgent(new Anthropic(), run, problem);
-console.log("\nClaude:", conclusion);
-console.log(run.proposalId ? `\nProposal ${run.proposalId} is waiting for a decision.` : "\nClaude did not propose anything.");
+await solveProblem(db, new Anthropic(), offline.problemId);
 
 await db.$client.end();
