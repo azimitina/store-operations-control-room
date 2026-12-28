@@ -11,6 +11,10 @@
     "tsx": "^4.23.16"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.25.0"
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@storeops/db": "*",
+    "@storeops/shared": "*",
+    "drizzle-orm": "^0.45.4",
+    "zod": "^4.6.7"
   }
 }
