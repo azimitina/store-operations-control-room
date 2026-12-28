@@ -1,6 +1,9 @@
 import { and, eq, gt, inArray, notExists, sql } from "drizzle-orm";
-import { db } from "./local-db.js";
+import { db, url } from "./local-db.js";
+import { addSolveProblemJob, startQueue } from "./queue.js";
 import { customers, messages, orderItems, orders, problems, products, stock, stores } from "./schema.js";
+
+const boss = await startQueue(url);
 
 // ---- Problem 1: a store goes offline while customers have orders waiting there ----
 
@@ -27,14 +30,21 @@ async function takeStoreOffline() {
     await tx.update(stores).set({ status: "offline" }).where(eq(stores.id, store.id));
 
     // 2. Record the problem
-    await tx.insert(problems).values({
-      type: "store_offline",
-      storeId: store.id,
-      details: {
-        storeCode: store.code,
-        waitingOrderCodes: waitingOrders.map((order) => order.code),
-      },
-    });
+    const [problem] = await tx
+      .insert(problems)
+      .values({
+        type: "store_offline",
+        storeId: store.id,
+        details: {
+          storeCode: store.code,
+          waitingOrderCodes: waitingOrders.map((order) => order.code),
+        },
+      })
+      .returning({ id: problems.id });
+    if (!problem) throw new Error("The problem was not saved");
+
+    // 3. Ask the worker to solve it. Same transaction, so there is never a problem without a job
+    await addSolveProblemJob(boss, tx, problem.id);
 
     return `${store.name} (${store.code}) is offline with ${waitingOrders.length} orders waiting.`;
   });
@@ -164,4 +174,5 @@ console.log(await receiveComplaint());
 const openCount = await db.$count(problems, eq(problems.status, "open"));
 console.log(`There are now ${openCount} open problems.`);
 
+await boss.stop();
 await db.$client.end();

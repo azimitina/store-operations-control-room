@@ -2,8 +2,9 @@ import { createDb } from "./client.js";
 
 process.loadEnvFile("../../.env");
 
-const url = process.env.DATABASE_URL;
-if (!url) throw new Error("DATABASE_URL is missing from .env");
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) throw new Error("DATABASE_URL is missing from .env");
+export const url = databaseUrl;
 
 // Scripts that use this file change or delete data, so they must never run on a real database
 const host = new URL(url).hostname;
