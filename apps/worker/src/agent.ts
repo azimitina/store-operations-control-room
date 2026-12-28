@@ -1,6 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { type Run, runTool, ToolError, toolDefinitions } from "./tools.js";
+import { type Run, ToolError } from "./run.js";
+import { runTool, toolDefinitions } from "./tools.js";
 
 // A run that goes on longer than this is stuck, so stop paying for it
 const MAX_TURNS = 10;

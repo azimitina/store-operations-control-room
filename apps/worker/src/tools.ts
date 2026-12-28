@@ -1,15 +1,9 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { customers, type Db, orderItems, orders, products, stock, stores } from "@storeops/db";
-import type { BasedOn } from "@storeops/shared";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
-
-// What one run of the agent carries with it
-export type Run = {
-  db: Db;
-  // Every row that Claude was shown, with its version. Step 4 saves this with the proposal
-  seen: Map<string, BasedOn[number]>;
-};
+import { proposeFix, proposeFixInput } from "./propose-fix.js";
+import { type Run, stockKey, ToolError } from "./run.js";
 
 // ---- Tool 1: which orders are stuck at a store? ----
 
@@ -80,7 +74,7 @@ async function findStoresWithStock(run: Run, input: z.infer<typeof storesWithSto
   const found = new Map<string, { storeCode: string; name: string; distanceKm: number; free: Record<string, number> }>();
   for (const row of rows) {
     // Also remember the stock of the offline store, because moving an order changes both stores
-    run.seen.set(`${row.store.id}/${row.stock.productId}`, {
+    run.seen.set(stockKey(row.store.id, row.stock.productId), {
       entity: "stock",
       storeId: row.store.id,
       productId: row.stock.productId,
@@ -115,6 +109,12 @@ export const toolDefinitions: Anthropic.Tool[] = [
       "Lists every online store, nearest first, with how many free units it has of each product you ask for. Free units are not reserved for another order.",
     input_schema: toInputSchema(storesWithStockInput),
   },
+  {
+    name: "propose_fix",
+    description:
+      "Saves your plan for moving the waiting orders to other stores. A person approves or rejects it, so nothing moves yet. Use it once, when your plan is complete. A store must have enough free units of every product in an order.",
+    input_schema: toInputSchema(proposeFixInput),
+  },
 ];
 
 // ---- What your program does when Claude asks for a tool ----
@@ -125,15 +125,14 @@ export async function runTool(run: Run, name: string, input: unknown): Promise<u
       return getWaitingOrders(run, waitingOrdersInput.parse(input));
     case "find_stores_with_stock":
       return findStoresWithStock(run, storesWithStockInput.parse(input));
+    case "propose_fix":
+      return proposeFix(run, proposeFixInput.parse(input));
     default:
       throw new ToolError(`There is no tool called ${name}`);
   }
 }
 
 // ---- Helpers ----
-
-// A mistake that Claude can fix by itself, such as a store code that doesn't exist
-export class ToolError extends Error {}
 
 function toInputSchema(schema: z.ZodType) {
   return z.toJSONSchema(schema) as Anthropic.Tool.InputSchema;
