@@ -51,4 +51,4 @@ jobs:
 
       # The tests build their own empty database, so the seeded one stays as it is
       - name: Run the tests
-        run: npm test -w @storeops/api
+        run: npm test --workspaces --if-present
