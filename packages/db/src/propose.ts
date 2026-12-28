@@ -1,10 +1,10 @@
 import { basedOn, proposalAction, type BasedOn } from "@storeops/shared";
 import { and, asc, eq, inArray, notExists } from "drizzle-orm";
-import { db } from "./local-db.js";
+import { agentDb as db } from "./local-db.js";
 import { orderItems, orders, problems, proposals, stock, stores } from "./schema.js";
 
 // Stands in for the AI until phase 3: plain code that writes a move_orders proposal.
-// It only reads the world and inserts one proposal. It never moves anything itself.
+// It uses the rights of the AI, so Postgres refuses anything except reading and proposing.
 
 const id = await db.transaction(
   async (tx) => {

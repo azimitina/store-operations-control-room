@@ -6,6 +6,7 @@ import { type Email, sendOutbox } from "../src/send-outbox.js";
 import { testUrl } from "./test-db.js";
 
 const db = createDb(testUrl);
+const apiDb = createDb(testUrl, "storeops_api");
 
 beforeEach(async () => {
   // Start with an empty outbox, so notes from other tests don't count
@@ -13,6 +14,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
+  await apiDb.$client.end();
   await db.$client.end();
 });
 
@@ -64,12 +66,12 @@ test("a waiting reply is sent to the customer and marked as sent", async () => {
   const note = await newNote();
   const service = fakeEmailService();
 
-  expect(await sendOutbox(db, service.send)).toBe(1);
+  expect(await sendOutbox(apiDb, service.send)).toBe(1);
 
   expect([...service.delivered.values()]).toEqual([{ key: note.key, to: note.email, body: "Sorry about that!" }]);
   expect(await readNote(note.id)).toMatchObject({ status: "sent", attempts: 1 });
   // Nothing is left for the next run
-  expect(await sendOutbox(db, service.send)).toBe(0);
+  expect(await sendOutbox(apiDb, service.send)).toBe(0);
 });
 
 test("five senders at the same moment send each reply once", async () => {
@@ -81,7 +83,7 @@ test("five senders at the same moment send each reply once", async () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
   };
 
-  await Promise.all(Array.from({ length: 5 }, () => sendOutbox(db, send)));
+  await Promise.all(Array.from({ length: 5 }, () => sendOutbox(apiDb, send)));
 
   expect(calls).toBe(2);
 });
@@ -94,9 +96,9 @@ test("the email went out but we never heard back: the customer still gets one", 
     throw new Error("The connection was lost");
   };
 
-  expect(await sendOutbox(db, sendButLoseTheAnswer)).toBe(0);
+  expect(await sendOutbox(apiDb, sendButLoseTheAnswer)).toBe(0);
   expect(await readNote(note.id)).toMatchObject({ status: "pending", attempts: 1 });
-  expect(await sendOutbox(db, service.send)).toBe(1);
+  expect(await sendOutbox(apiDb, service.send)).toBe(1);
 
   // Two tries with the same key, one email
   expect(await readNote(note.id)).toMatchObject({ status: "sent", attempts: 2 });
@@ -111,7 +113,7 @@ test("after five failed tries it gives up, so a person can look at it", async ()
     throw new Error("The email service is down");
   };
 
-  for (let run = 1; run <= 6; run += 1) await sendOutbox(db, alwaysFails);
+  for (let run = 1; run <= 6; run += 1) await sendOutbox(apiDb, alwaysFails);
 
   expect(calls).toBe(5);
   expect(await readNote(note.id)).toMatchObject({ status: "failed", attempts: 5 });

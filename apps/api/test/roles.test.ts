@@ -1,14 +1,14 @@
 import { createDb, problems, proposals } from "@storeops/db";
 import { eq } from "drizzle-orm";
 import { afterAll, expect, test } from "vitest";
-import { buildApp } from "../src/app.js";
 import { mayApprove } from "../src/roles.js";
 import { newWorld } from "./fixtures.js";
+import { testApp } from "./test-app.js";
 import { testUrl } from "./test-db.js";
 import { signIn } from "./test-user.js";
 
 const db = createDb(testUrl);
-const app = buildApp(db, { logger: false });
+const app = testApp();
 const viewer = await signIn(db, "viewer");
 const operator = await signIn(db, "operator");
 

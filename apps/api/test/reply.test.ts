@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import { createDb, customers, messages, outbox, problems, proposals } from "@storeops/db";
 import { and, eq } from "drizzle-orm";
 import { afterAll, expect, test } from "vitest";
-import { buildApp } from "../src/app.js";
+import { testApp } from "./test-app.js";
 import { testUrl } from "./test-db.js";
 import { signIn } from "./test-user.js";
 
 const db = createDb(testUrl);
-const app = buildApp(db, { logger: false });
+const app = testApp();
 const manager = await signIn(db, "manager");
 
 afterAll(async () => {
