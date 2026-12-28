@@ -37,7 +37,8 @@ if (!offline) throw new Error("No offline store needs a proposal. Run db:simulat
 
 const run: Run = { db, problemId: offline.problemId, offlineStoreId: offline.storeId, seen: new Map() };
 
-const problem = `The store ${offline.name} (${offline.code}) is offline. Propose where its waiting orders should go.`;
+// Claude doesn't know what time it is, so tell it. Times from the database are in UTC too
+const problem = `It is now ${new Date().toISOString()} (UTC). The store ${offline.name} (${offline.code}) is offline. Propose where its waiting orders should go.`;
 console.log("Problem:", problem, "\n");
 
 const conclusion = await runAgent(new Anthropic(), run, problem);

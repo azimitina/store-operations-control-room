@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
+import { SYSTEM_PROMPT } from "./prompt.js";
 import { type Run, ToolError } from "./run.js";
 import { runTool, toolDefinitions } from "./tools.js";
 
@@ -14,6 +15,7 @@ export async function runAgent(client: Anthropic, run: Run, problem: string): Pr
     const response = await client.messages.create({
       model: "claude-opus-5-6",
       max_tokens: 16000,
+      system: SYSTEM_PROMPT,
       tools: toolDefinitions,
       messages,
     });
