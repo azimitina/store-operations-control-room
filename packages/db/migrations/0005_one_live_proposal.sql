@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "proposals_one_live_per_problem" ON "proposals" USING btree ("problem_id","kind") WHERE "proposals"."status" in ('proposed', 'approved', 'applied');

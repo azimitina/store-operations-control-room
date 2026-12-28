@@ -1,4 +1,4 @@
-import { createDb, problems, proposals } from "@storeops/db";
+import { createDb, proposals } from "@storeops/db";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { newWorld } from "../../api/test/fixtures.js";
@@ -22,8 +22,7 @@ afterAll(async () => {
 async function newProblem(options?: { freeAtTarget?: number }) {
   const world = await newWorld(owner, options);
   const order = await world.newOrder();
-  const [problem] = await owner.select().from(problems).where(eq(problems.storeId, world.from.id));
-  if (!problem) throw new Error("The problem was not saved");
+  const problem = await world.newProblem();
 
   const run: Run = { db, problemId: problem.id, offlineStoreId: world.from.id, seen: new Map() };
   const savedProposals = () => owner.select().from(proposals).where(eq(proposals.problemId, problem.id));
@@ -88,6 +87,35 @@ test("Claude can't propose something it never looked at", async () => {
 
   expect(JSON.stringify(requests[1]?.messages.at(-1))).toContain("with get_waiting_orders first");
   expect(await savedProposals()).toEqual([]);
+});
+
+test("two runs for the same problem save one proposal", async () => {
+  const { run, savedProposals, lookAtOrders, lookAtStock, propose } = await newProblem();
+  const script = [lookAtOrders, lookAtStock, propose, says("Done")];
+  const first = pretendClaude(script);
+  const second = pretendClaude(script);
+
+  // Each run has its own memory, as if they were two separate programs
+  await Promise.all([
+    runAgent(first.client, { ...run, seen: new Map() }, "A store is offline"),
+    runAgent(second.client, { ...run, seen: new Map() }, "A store is offline"),
+  ]);
+
+  expect(await savedProposals()).toHaveLength(1);
+  // The slower run is told to stop
+  const toldClaude = JSON.stringify([first.requests, second.requests]);
+  expect(toldClaude).toContain("Another run already saved a proposal");
+});
+
+test("after a rejected proposal, a new run may propose again", async () => {
+  const { run, savedProposals, lookAtOrders, lookAtStock, propose } = await newProblem();
+  const script = [lookAtOrders, lookAtStock, propose, says("Done")];
+
+  await runAgent(pretendClaude(script).client, { ...run, seen: new Map() }, "A store is offline");
+  await owner.update(proposals).set({ status: "rejected" }).where(eq(proposals.problemId, run.problemId));
+  await runAgent(pretendClaude(script).client, { ...run, seen: new Map() }, "A store is offline");
+
+  expect(await savedProposals()).toHaveLength(2);
 });
 
 test("a run that never finishes stops after 10 turns", async () => {

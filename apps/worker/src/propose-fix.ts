@@ -105,8 +105,10 @@ export async function proposeFix(run: Run, input: z.infer<typeof proposeFixInput
       reasoning: input.reasoning,
       basedOn: basedOn.parse([...evidence.values()]),
     })
+    // Postgres allows one live proposal per problem. If another run was faster, nothing is saved here
+    .onConflictDoNothing()
     .returning({ id: proposals.id });
-  if (!saved) throw new Error("The proposal was not saved");
+  if (!saved) throw new ToolError("Another run already saved a proposal for this problem, so stop here");
 
   run.proposalId = saved.id;
   return "Saved. A person will now approve or reject it.";

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, doublePrecision, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, check, doublePrecision, integer, jsonb, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 export const storeStatus = pgEnum("store_status", ["online", "offline"]);
 
@@ -136,18 +136,27 @@ export const problems = pgTable("problems", {
 export const proposalKind = pgEnum("proposal_kind", ["move_orders", "refund", "reply"]);
 export const proposalStatus = pgEnum("proposal_status", ["proposed", "approved", "applied", "failed", "rejected", "withdrawn"]);
 
-export const proposals = pgTable("proposals", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  problemId: uuid("problem_id").notNull().references(() => problems.id),
-  kind: proposalKind("kind").notNull(),
-  payload: jsonb("payload").notNull(),
-  reasoning: text("reasoning").notNull(),
-  basedOn: jsonb("based_on").notNull(),
-  status: proposalStatus("status").notNull().default("proposed"),
-  decidedBy: text("decided_by"),
-  decidedAt: timestamp("decided_at", { withTimezone: true }),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const proposals = pgTable(
+  "proposals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    problemId: uuid("problem_id").notNull().references(() => problems.id),
+    kind: proposalKind("kind").notNull(),
+    payload: jsonb("payload").notNull(),
+    reasoning: text("reasoning").notNull(),
+    basedOn: jsonb("based_on").notNull(),
+    status: proposalStatus("status").notNull().default("proposed"),
+    decidedBy: text("decided_by"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // One live proposal of each kind per problem. After a rejected, withdrawn or failed one, a new one is welcome
+    uniqueIndex("proposals_one_live_per_problem")
+      .on(t.problemId, t.kind)
+      .where(sql`${t.status} in ('proposed', 'approved', 'applied')`),
+  ],
+);
 
 export const outboxKind = pgEnum("outbox_kind", ["send_customer_reply", "notify_store"]);
 export const outboxStatus = pgEnum("outbox_status", ["pending", "sent", "failed"]);

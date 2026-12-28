@@ -30,9 +30,8 @@ export async function newWorld(db: Db, { freeAtTarget = 10 } = {}) {
   const customer = one(
     await db.insert(customers).values({ name: "Ana", email: `${randomUUID()}@example.com` }).returning(),
   );
-  const problem = one(
-    await db.insert(problems).values({ type: "store_offline", storeId: from.id, details: {} }).returning(),
-  );
+  const newProblem = async () =>
+    one(await db.insert(problems).values({ type: "store_offline", storeId: from.id, details: {} }).returning());
 
   const stockAt = async (storeId: string) =>
     one(
@@ -65,12 +64,14 @@ export async function newWorld(db: Db, { freeAtTarget = 10 } = {}) {
     return order;
   };
 
-  // A proposal to move one order, with the versions as they are right now
+  // A proposal to move one order, with the versions as they are right now. Each one gets its own problem,
+  // because Postgres allows only one live proposal per problem
   const proposeMove = async (orderId: string, { evidence = true } = {}) => {
     const seen: BasedOn = [{ entity: "order", id: orderId, version: 1 }];
     for (const row of [await stockAt(from.id), await stockAt(to.id)]) {
       seen.push({ entity: "stock", storeId: row.storeId, productId: row.productId, version: row.version });
     }
+    const problem = await newProblem();
     const proposal = one(
       await db
         .insert(proposals)
@@ -86,5 +87,5 @@ export async function newWorld(db: Db, { freeAtTarget = 10 } = {}) {
     return proposal.id;
   };
 
-  return { from, to, product, stockAt, newOrder, proposeMove };
+  return { from, to, product, newProblem, stockAt, newOrder, proposeMove };
 }
