@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "hello": "tsx src/hello.ts",
+    "agent": "tsx src/run-once.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
