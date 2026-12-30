@@ -1,5 +1,5 @@
 import { addSolveProblemJob, createDb, onSolveProblemJob, proposals, startQueue } from "@storeops/db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { newWorld } from "../../api/test/fixtures.js";
 import { testUrl } from "../../api/test/test-db.js";
@@ -105,3 +105,58 @@ test("a run that takes too long is stopped", async () => {
   expect(claude.cancelled()).toBe(1); // the request to Claude is cancelled too, so we stop paying
   expect(await savedProposals()).toEqual([]);
 }, 15_000);
+
+// The state of the job in the tables of pg-boss
+async function jobState(problemId: string) {
+  const { rows } = await owner.execute<{ state: string }>(
+    sql`select state from pgboss.job where data->>'problemId' = ${problemId}`,
+  );
+  return rows[0]?.state;
+}
+
+test("a run that fails once is tried again", async () => {
+  const { problem, claude, savedProposals } = await newProblem();
+  let tries = 0;
+  solve = async (problemId, signal) => {
+    tries += 1;
+    if (tries === 1) throw new Error("Claude can't be reached");
+    await solveProblem(db, claude.client, problemId, signal);
+  };
+
+  await owner.transaction((tx) => addSolveProblemJob(boss, tx, problem.id, { retryDelay: 0, retryBackoff: false }));
+
+  await vi.waitFor(async () => expect(await jobState(problem.id)).toBe("completed"), { timeout: 15_000, interval: 100 });
+  expect(tries).toBe(2);
+  expect(await savedProposals()).toHaveLength(1);
+}, 20_000);
+
+test("a run that keeps failing stops after 3 tries", async () => {
+  const { problem } = await newProblem();
+  let tries = 0;
+  solve = async () => {
+    tries += 1;
+    throw new Error("Claude can't be reached");
+  };
+
+  await owner.transaction((tx) => addSolveProblemJob(boss, tx, problem.id, { retryDelay: 0, retryBackoff: false }));
+
+  await vi.waitFor(async () => expect(await jobState(problem.id)).toBe("failed"), { timeout: 15_000, interval: 100 });
+  expect(tries).toBe(3);
+}, 20_000);
+
+test("a crash after the proposal is saved doesn't cost a second run", async () => {
+  const { problem, claude, savedProposals } = await newProblem();
+  let tries = 0;
+  solve = async (problemId, signal) => {
+    tries += 1;
+    await solveProblem(db, claude.client, problemId, signal);
+    if (tries === 1) throw new Error("The worker crashed just before it could say that it was done");
+  };
+
+  await owner.transaction((tx) => addSolveProblemJob(boss, tx, problem.id, { retryDelay: 0, retryBackoff: false }));
+
+  await vi.waitFor(async () => expect(await jobState(problem.id)).toBe("completed"), { timeout: 15_000, interval: 100 });
+  expect(tries).toBe(2);
+  expect(claude.requests).toHaveLength(4); // only the first try talked to Claude
+  expect(await savedProposals()).toHaveLength(1);
+}, 20_000);
