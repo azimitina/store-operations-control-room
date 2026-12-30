@@ -4,7 +4,7 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { newWorld } from "../../api/test/fixtures.js";
 import { testUrl } from "../../api/test/test-db.js";
 import { solveProblem } from "../src/solve-problem.js";
-import { asksFor, pretendClaude, says } from "./pretend-claude.js";
+import { asksFor, neverAnswers, pretendClaude, says } from "./pretend-claude.js";
 
 const owner = createDb(testUrl);
 const db = createDb(testUrl, "storeops_agent");
@@ -12,13 +12,13 @@ const boss = await startQueue(testUrl);
 
 // The problems that the worker was given. Each test looks for its own
 const handled: string[] = [];
-let solve: (problemId: string) => Promise<void> = async () => {};
+let solve: (problemId: string, signal: AbortSignal) => Promise<void> = async () => {};
 
 beforeAll(async () => {
   vi.spyOn(console, "log").mockImplementation(() => {});
-  await onSolveProblemJob(boss, async (problemId) => {
+  await onSolveProblemJob(boss, async (problemId, signal) => {
     handled.push(problemId);
-    await solve(problemId);
+    await solve(problemId, signal);
   });
 });
 afterAll(async () => {
@@ -81,4 +81,27 @@ test("if the transaction is rolled back, there is no job", async () => {
   await owner.transaction((tx) => addSolveProblemJob(boss, tx, next.problem.id));
   await vi.waitFor(() => expect(handled).toContain(next.problem.id), { timeout: 10_000, interval: 100 });
   expect(handled).not.toContain(problem.id);
+}, 15_000);
+
+test("a run that takes too long is stopped", async () => {
+  const { problem, savedProposals } = await newProblem();
+  const claude = neverAnswers();
+  let outcome = "still running";
+  solve = async (problemId, signal) => {
+    try {
+      await solveProblem(db, claude.client, problemId, signal);
+      outcome = "finished";
+    } catch (error) {
+      outcome = "stopped";
+      throw error;
+    }
+  };
+
+  await owner.transaction((tx) =>
+    addSolveProblemJob(boss, tx, problem.id, { expireInSeconds: 1, retryLimit: 0 }),
+  );
+
+  await vi.waitFor(() => expect(outcome).toBe("stopped"), { timeout: 10_000, interval: 100 });
+  expect(claude.cancelled()).toBe(1); // the request to Claude is cancelled too, so we stop paying
+  expect(await savedProposals()).toEqual([]);
 }, 15_000);

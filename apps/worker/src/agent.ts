@@ -7,18 +7,27 @@ import { runTool, toolDefinitions } from "./tools.js";
 // A run that goes on longer than this is stuck, so stop paying for it
 const MAX_TURNS = 10;
 
-export async function runAgent(client: Anthropic, run: Run, problem: string): Promise<string> {
+export async function runAgent(
+  client: Anthropic,
+  run: Run,
+  problem: string,
+  signal?: AbortSignal,
+): Promise<string> {
   // Claude remembers nothing between calls, so we send the whole conversation every time
   const messages: Anthropic.MessageParam[] = [{ role: "user", content: problem }];
 
   for (let turn = 1; turn <= MAX_TURNS; turn++) {
-    const response = await client.messages.create({
-      model: "claude-opus-5-6",
-      max_tokens: 16000,
-      system: SYSTEM_PROMPT,
-      tools: toolDefinitions,
-      messages,
-    });
+    const response = await client.messages.create(
+      {
+        model: "claude-opus-5-6",
+        max_tokens: 16000,
+        system: SYSTEM_PROMPT,
+        tools: toolDefinitions,
+        messages,
+      },
+      // Stop rule 0: out of time. This cancels the request, and the error ends the run
+      { signal },
+    );
     console.log(`Turn ${turn}: ${response.stop_reason}, ${response.usage.input_tokens} tokens in, ${response.usage.output_tokens} out`);
 
     // Stop rule 1: Claude has finished

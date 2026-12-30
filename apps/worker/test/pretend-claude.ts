@@ -36,3 +36,19 @@ export function pretendClaude(script: Turn[]) {
   });
   return { client, requests };
 }
+
+// A Claude that never answers. It only counts the requests that our program cancelled
+export function neverAnswers() {
+  let cancelled = 0;
+  const client = new Anthropic({
+    apiKey: "not-a-real-key",
+    fetch: (_url, init) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          cancelled += 1;
+          reject(new Error("cancelled"));
+        });
+      }),
+  });
+  return { client, cancelled: () => cancelled };
+}

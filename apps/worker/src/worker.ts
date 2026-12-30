@@ -13,9 +13,9 @@ const boss = await startQueue(url);
 const db = createDb(url, "storeops_agent");
 const client = new Anthropic();
 
-await onSolveProblemJob(boss, async (problemId) => {
+await onSolveProblemJob(boss, async (problemId, signal) => {
   try {
-    await solveProblem(db, client, problemId);
+    await solveProblem(db, client, problemId, signal);
   } catch (error) {
     console.error(`Problem ${problemId} failed:`, error);
     throw error; // pg-boss has to know, so it can try again
