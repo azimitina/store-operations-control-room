@@ -3,6 +3,7 @@ import { fromDrizzle, PgBoss, type QueueOptions } from "pg-boss";
 import type { Tx } from "./client.js";
 
 const SOLVE_PROBLEM = "solve-problem";
+const SEND_REPLIES = "send-replies";
 // A job holds only the id. The worker reads the rest when it starts, so it never works with old facts
 type SolveProblem = { problemId: string };
 
@@ -18,6 +19,8 @@ export async function startQueue(url: string): Promise<PgBoss> {
     retryBackoff: true,
     expireInSeconds: 300, // a job that takes longer than 5 minutes counts as failed
   });
+  // No retries here: the outbox remembers what is still waiting, and the next minute is the retry
+  await boss.createQueue(SEND_REPLIES, { retryLimit: 0 });
   return boss;
 }
 
@@ -37,4 +40,10 @@ export async function onSolveProblemJob(
   await boss.work<SolveProblem>(SOLVE_PROBLEM, async (jobs) => {
     for (const job of jobs) await handle(job.data.problemId, job.signal);
   });
+}
+
+// Runs once a minute, even with several workers: pg-boss makes one job, and one worker gets it
+export async function everyMinuteSendReplies(boss: PgBoss, handle: () => Promise<void>) {
+  await boss.work(SEND_REPLIES, handle);
+  await boss.schedule(SEND_REPLIES, "* * * * *");
 }

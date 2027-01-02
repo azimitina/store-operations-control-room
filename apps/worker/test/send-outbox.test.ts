@@ -3,7 +3,7 @@ import { createDb, customers, messages, outbox, problems, proposals } from "@sto
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, expect, test } from "vitest";
 import { type Email, sendOutbox } from "../src/send-outbox.js";
-import { testUrl } from "./test-db.js";
+import { testUrl } from "../../api/test/test-db.js";
 
 const db = createDb(testUrl);
 const apiDb = createDb(testUrl, "storeops_api");
